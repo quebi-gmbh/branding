@@ -138,21 +138,39 @@ function strokeFor(size) {
   return STROKE_BUCKETS.find((b) => size <= b.maxSize).strokeWidth;
 }
 
-// Both marks are the opaque construction: disc painted, q painted on top,
-// cut slot painted back in the disc colour. Only the two inks swap.
+// Both marks are the opaque construction: disc in one ink, q in the other.
+// The disc and the q are complementary layers that never overlap: the disc
+// is masked to exclude the q glyph, and the q (clipped to the disc) is
+// masked to exclude the cut slot. Painting the q on top of a full disc
+// instead leaves a 1px seam where the q's tail meets the disc edge: both
+// layers are anti-aliased along the same circle, so a sliver of disc ink
+// bleeds through as a thin ring on the ground.
 function qBadgeSvg(variant, sw) {
   const { disc_fill: disc, q_glyph_color: glyph } = VARIANTS[variant].mark;
   const cutY = (100 - sw) / 2;
+  const strokes = (colour) => `<g stroke="${colour}" stroke-width="${sw}" fill="none" stroke-linecap="round">
+        <circle cx="50" cy="50" r="30"/>
+        <line x1="80" y1="50" x2="80" y2="95"/>
+      </g>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 120 120" width="120" height="120">
-  <defs><clipPath id="disc-clip"><circle cx="50" cy="50" r="50"/></clipPath></defs>
-  <circle cx="50" cy="50" r="50" fill="${disc}"/>
+  <defs>
+    <clipPath id="disc-clip"><circle cx="50" cy="50" r="50"/></clipPath>
+    <mask id="disc-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <rect x="0" y="0" width="100" height="100" fill="#fff"/>
+      ${strokes('#000')}
+      <rect x="10" y="${cutY}" width="80" height="${sw}" fill="#fff"/>
+    </mask>
+    <mask id="q-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <rect x="0" y="0" width="100" height="100" fill="#fff"/>
+      <rect x="10" y="${cutY}" width="80" height="${sw}" fill="#000"/>
+    </mask>
+  </defs>
+  <circle cx="50" cy="50" r="50" fill="${disc}" mask="url(#disc-mask)"/>
   <g clip-path="url(#disc-clip)">
-    <g stroke="${glyph}" stroke-width="${sw}" fill="none" stroke-linecap="round">
-      <circle cx="50" cy="50" r="30"/>
-      <line x1="80" y1="50" x2="80" y2="95"/>
+    <g mask="url(#q-mask)">
+      ${strokes(glyph)}
     </g>
-    <rect x="10" y="${cutY}" width="80" height="${sw}" fill="${disc}"/>
   </g>
 </svg>`;
 }
